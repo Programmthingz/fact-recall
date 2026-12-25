@@ -1,0 +1,14 @@
+{
+  "name": "fact-recall",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Human-reviewed correction tracking for wrong facts in business documents",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

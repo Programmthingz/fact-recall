@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Fact Recall</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">FACT RECALL</p>
+        <h1>Find the wrong fact. Trace its spread. Fix it with confidence.</h1>
+        <p class="intro">Report a known incorrect value. Fact Recall is designed to find where it appears and prepare a correction for a person to review.</p>
+      </header>
+
+      <section class="notice" aria-labelledby="prototype-heading">
+        <h2 id="prototype-heading">Local prototype</h2>
+        <p id="integration-status">Checking prototype status…</p>
+        <p>SharePoint search, language-model matching, sign-in, durable storage, and document edits are not connected. Do not enter confidential information.</p>
+      </section>
+
+      <section aria-labelledby="report-heading">
+        <h2 id="report-heading">Report a wrong fact</h2>
+        <form id="claim-form">
+          <label for="title">Claim or product</label>
+          <input id="title" name="title" required maxlength="160" placeholder="e.g. Model X lead time">
+
+          <div class="field-row">
+            <div>
+              <label for="originalValue">Incorrect value</label>
+              <input id="originalValue" name="originalValue" required maxlength="500" placeholder="e.g. 4 weeks">
+            </div>
+            <div>
+              <label for="correctedValue">Correct value</label>
+              <input id="correctedValue" name="correctedValue" required maxlength="500" placeholder="e.g. 6 weeks">
+            </div>
+          </div>
+
+          <button type="submit">Record claim</button>
+          <p id="form-message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section aria-labelledby="claims-heading">
+        <h2 id="claims-heading">Reported claims</h2>
+        <ul id="claims-list" class="claims-list"></ul>
+      </section>
+
+      <footer>
+        No automatic error detection, email, employee attribution, or unapproved document changes.
+      </footer>
+    </main>
+  </body>
+</html>
