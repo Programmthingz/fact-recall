@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "benchmark": "node scripts/evaluate-lead-time-benchmark.js"
   },
   "engines": {
     "node": ">=20"

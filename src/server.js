@@ -6,7 +6,16 @@ import { demoLibrary } from "./demo-library.js";
 import { createFactRecallWorkflow } from "./workflow.js";
 
 const publicDirectory = new URL("../public/", import.meta.url);
-const MAX_BODY_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 16 * 1024 * 1024;
+
+const loopbackHosts = new Set(["127.0.0.1", "::1"]);
+
+export function validateLoopbackHost(host) {
+  if (!loopbackHosts.has(host)) {
+    throw new Error("HOST must be 127.0.0.1 or ::1; Fact Recall cannot bind to a network interface.");
+  }
+  return host;
+}
 
 function sendJson(response, statusCode, body) {
   response.writeHead(statusCode, {
@@ -24,7 +33,7 @@ async function readJson(request) {
   for await (const chunk of request) {
     size += chunk.length;
     if (size > MAX_BODY_BYTES) {
-      throw new DomainError("Request body exceeds the 16 KB limit.");
+      throw new DomainError("Request body exceeds the 16 MiB limit.", "PAYLOAD_TOO_LARGE");
     }
     chunks.push(chunk);
   }
@@ -100,13 +109,27 @@ export function createWorkflowServer(workflow) {
         sendJson(response, 200, {
           status: "ok",
           product: "Fact Recall",
-          mode: "synthetic_local_demo",
+          mode: "local_first_single_process",
           demoDocuments: demoLibrary.length,
+          supportedLocalFormats: [".txt", ".md", ".csv"],
+          localFiles: "selected_by_user_memory_only",
           integrations: { sharePoint: "not_connected", languageModel: "not_connected" },
           persistence: "memory_only",
           sourceChanges: "read_only",
           authentication: "demo_identity_only"
         });
+        return;
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/library") {
+        sendJson(response, 200, workflow.getLibrarySummary());
+        return;
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/library/import") {
+        const body = await readJsonObject(request);
+        const library = workflow.importFiles(body.files);
+        sendJson(response, 201, { library });
         return;
       }
 
@@ -160,13 +183,19 @@ export function createWorkflowServer(workflow) {
       sendJson(response, 404, { error: "Not found." });
     } catch (error) {
       if (error instanceof DomainError) {
-        const statusCode = error.code === "FORBIDDEN"
-          ? 403
-          : error.code === "NOT_FOUND"
-            ? 404
-            : error.code === "CONFLICT" || error.code === "INVALID_STATE"
-              ? 409
-              : 400;
+        const statusCode = new Map([
+          ["FORBIDDEN", 403],
+          ["NOT_FOUND", 404],
+          ["CONFLICT", 409],
+          ["INVALID_STATE", 409],
+          ["UNSUPPORTED_FILE_TYPE", 415],
+          ["TOO_MANY_FILES", 413],
+          ["FILE_TOO_LARGE", 413],
+          ["BATCH_TOO_LARGE", 413],
+          ["SESSION_TOO_LARGE", 413],
+          ["LIBRARY_LIMIT", 413],
+          ["PAYLOAD_TOO_LARGE", 413]
+        ]).get(error.code) ?? 400;
         sendJson(response, statusCode, {
           error: error.message,
           code: error.code
@@ -185,11 +214,13 @@ if (invokedPath && invokedPath === process.argv[1]) {
   const port = Number(process.env.PORT ?? 3000);
   const host = process.env.HOST ?? "127.0.0.1";
 
+  validateLoopbackHost(host);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("PORT must be an integer between 1 and 65535.");
   }
 
   createAppServer().listen(port, host, () => {
-    console.log(`Fact Recall is available at http://${host}:${port}`);
+    const displayHost = host === "::1" ? `[${host}]` : host;
+    console.log(`Fact Recall is available at http://${displayHost}:${port}`);
   });
 }

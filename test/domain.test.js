@@ -26,18 +26,43 @@ const sampleEvidence = {
 
 test("creates a reported claim with distinct original and corrected values", () => {
   const claim = createClaim(
-    { title: "Model X lead time", originalValue: "4 weeks", correctedValue: "6 weeks" },
+    {
+      title: "Model X lead time",
+      product: "Model X",
+      attribute: "lead_time",
+      sourceScope: "local_files",
+      originalValue: "4 weeks",
+      correctedValue: "6 weeks"
+    },
     { id: "claim-1", now: new Date("2026-01-01T00:00:00Z") }
   );
 
   assert.equal(claim.id, "claim-1");
   assert.equal(claim.status, "reported");
+  assert.equal(claim.product, "Model X");
+  assert.equal(claim.sourceScope, "local_files");
   assert.equal(claim.originalValue, "4 weeks");
   assert.throws(
-    () => createClaim({ title: "x", originalValue: "4", correctedValue: "4" }),
+    () => createClaim({
+      title: "x",
+      product: "x",
+      attribute: "lead_time",
+      originalValue: "4",
+      correctedValue: "4"
+    }),
     /must differ/
   );
   assert.throws(() => createClaim(null), /must be an object/);
+  assert.throws(
+    () => createClaim({
+      title: "x",
+      product: "x".repeat(121),
+      attribute: "lead_time",
+      originalValue: "4 weeks",
+      correctedValue: "6 weeks"
+    }),
+    /product must be 120 characters or fewer/
+  );
 });
 
 test("rejects evidence unless the source access check allows it", () => {
@@ -72,6 +97,10 @@ test("validates candidate confidence, match metadata, and safe source URLs", () 
     }),
     /HTTP\(S\)/
   );
+  assert.equal(createCandidateEvidence({
+    ...sampleEvidence,
+    sourceUrl: "local://fact-recall/selected/fixture"
+  }, { isSourceReadable: () => true }).sourceUrl, "local://fact-recall/selected/fixture");
 });
 
 test("correction tasks require approval by their assigned document owner", () => {

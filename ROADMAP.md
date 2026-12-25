@@ -2,47 +2,34 @@
 
 Phases are evidence-gated; no calendar delivery promises are implied.
 
-## 0. Local end-to-end demo — complete
+## 0. Local-first end-to-end v1 — implemented
 
-- Report a known wrong claim and corrected value.
-- Search a fixed set of fictional sample documents for exact and equivalent-duration values.
-- Display source passages, per-result heuristic confidence, and complete searched scope.
-- Show catalog-provided copy links in a cautious provenance timeline.
-- Create suggested owner tasks; allow demo approve/reject decisions without source edits.
-- Run manual read-only scans and distinguish new, still-present, and reappeared results.
+- Import explicitly selected UTF-8 `.txt`, `.md`, and `.csv` files with server-enforced size/count limits.
+- Search local files, fictional demo records, or both; show exact searched scope and limitations.
+- Report product-specific lead-time errors and use context-aware exact/duration matching.
+- Preserve candidate excerpts and chronological evidence without inferring local-file copy relationships.
+- Create local demo correction tasks; record approve/reject decisions without modifying source files.
+- Run manual read-only follow-up scans and distinguish new, persistent, and reappearing matches.
+- Maintain a reproducible 50-pair synthetic benchmark for hard negatives and duration variants.
 
-## 1. Secure SharePoint discovery — not connected
+## 1. Local usability and validation — next
 
-- Choose hosting, identity, and tenant-consent design.
-- Add sign-in and delegated, read-only SharePoint search.
-- Prove that results, snippets, links, and dates remain within caller permissions.
-- Expose the exact locations and filters searched and the limits of each query.
+- Validate the workflow with quality teams and measure incident frequency and buyer value.
+- Review matching misses/false alarms on a consented, manually labeled local corpus; do not broaden supported claims without evidence.
+- Improve local file removal and verified source-date handling.
+- Test file size, text encoding, and UI behavior across supported operating systems.
 
-**Exit condition:** security tests show users cannot discover or view content outside their existing source access.
+**Exit condition:** users can reliably review the searched scope and evidence, and measured local-corpus quality supports the workflow.
 
-## 2. Evidence and owner review — synthetic only today
+## 2. Multi-user readiness — not started
 
-- Validate matching rules against reviewed real-world examples before expanding coverage.
-- Build provenance from verified source links, dates, and copy evidence; label inferred connections and uncertainty.
-- Map real document owners and enforce approval permissions in the backend.
-- Persist correction suggestions and audit approve/reject decisions; keep actual document writes out of scope unless separately authorized and designed.
+- Complete a threat model and security/privacy review.
+- Design authentication, authorization, retention/deletion, auditability, durable storage, and operational safeguards.
+- Ensure deployment cannot expose selected data or evidence outside the intended user boundary.
+- Continue to exclude employee attribution/monitoring and automatic source edits.
 
-**Exit condition:** a pilot user can inspect why each occurrence was suggested and a verified document owner can decide what to do.
+**Exit condition:** multi-user security and privacy controls are reviewed and verified before business data is used.
 
-## 3. Read-only follow-up and pilot evaluation — manual demo only today
+## Explicitly out of scope
 
-- Continue with bounded, permission-scoped re-checks; show whether old values are new, persistent, or reappearing.
-- Add production scheduling only if customers and privacy/security reviewers approve the scope and operating model.
-- Evaluate quality-team utility, incident frequency, operational burden, privacy impact, and willingness to pay.
-
-**Exit condition:** pilot evidence supports a sustainable use case and stakeholders approve production operations.
-
-## 4. Production readiness — not started
-
-- Implement identity, persistence, auditability, retention, observability, backup/recovery, and deployment safeguards.
-- Complete security, privacy, and works-council reviews (particularly for Germany).
-- Pilot only after access-control tests and customer validation pass.
-
-## Out of scope
-
-Automatic error detection, automatic document edits, email, non-SharePoint connectors in the first version, employee-spread attribution, and employee monitoring.
+SharePoint or other connectors, cloud services, language models, email, automatic error detection, automatic document edits, employee-spread attribution, and employee monitoring. Reconsidering any excluded capability requires a separate product decision and security/privacy review.

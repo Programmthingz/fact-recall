@@ -8,12 +8,19 @@ import {
   DomainError
 } from "./domain.js";
 import { demoLibrary } from "./demo-library.js";
-import { buildProvenanceTimeline, searchDemoDocuments } from "./search.js";
+import { importLocalFiles, localImportLimits } from "./local-library.js";
+import {
+  buildProvenanceTimeline,
+  searchDemoDocuments,
+  searchDocuments,
+  searchLocalDocuments
+} from "./search.js";
 
 export function createFactRecallWorkflow({
   documents = demoLibrary,
   now = () => new Date()
 } = {}) {
+  const localDocuments = documents.filter((document) => document.sourceType === "local_file");
   const claims = new Map();
   const scansByClaim = new Map();
   const tasks = new Map();
@@ -48,8 +55,40 @@ export function createFactRecallWorkflow({
     );
   }
 
+  function importFiles(files) {
+    const imported = importLocalFiles(files, {
+      existingDocuments: localDocuments,
+      now: now()
+    });
+    localDocuments.push(...imported);
+    return getLibrarySummary();
+  }
+
+  function getLibrarySummary() {
+    return {
+      limits: localImportLimits,
+      importedFiles: localDocuments.map(({ id, title, sizeBytes, updatedAt }) => ({
+        id,
+        title,
+        sizeBytes,
+        updatedAt
+      })),
+      importedFileCount: localDocuments.length
+    };
+  }
+
+  function getDemoDocuments() {
+    return documents.filter((document) => document.sourceType !== "local_file");
+  }
+
   function runReadOnlyScan(claimId) {
     const claim = getClaimOrThrow(claimId);
+    const demoDocuments = getDemoDocuments();
+    const scopeDocuments = claim.sourceScope === "local_files"
+      ? localDocuments
+      : claim.sourceScope === "demo_library"
+        ? demoDocuments
+        : [...demoDocuments, ...localDocuments];
     const priorScans = scansByClaim.get(claimId);
     const previousScan = priorScans.at(-1);
     const alreadySeen = new Set(priorScans.flatMap((scan) =>
@@ -58,10 +97,19 @@ export function createFactRecallWorkflow({
     const presentInPrevious = new Set(
       previousScan?.candidates.map((candidate) => candidate.documentId) ?? []
     );
-    const candidates = searchDemoDocuments(claim, documents, {
-      isSourceReadable: (documentId) => documents.some((document) => document.id === documentId)
+    const readable = (documentId) => scopeDocuments.some((document) => document.id === documentId);
+    const search = claim.sourceScope === "local_files"
+      ? searchLocalDocuments
+      : claim.sourceScope === "demo_library"
+        ? searchDemoDocuments
+        : searchDocuments;
+    const candidates = search(claim, scopeDocuments, {
+      now: now(),
+      isSourceReadable: readable
     }).map((candidate) => ({
       ...candidate,
+      sourceType: scopeDocuments.find((document) => document.id === candidate.documentId)?.sourceType
+        ?? "synthetic_demo",
       observationState: !alreadySeen.has(candidate.documentId)
         ? "new"
         : presentInPrevious.has(candidate.documentId)
@@ -74,15 +122,30 @@ export function createFactRecallWorkflow({
       claimId,
       scanNumber: priorScans.length + 1,
       scannedAt: now().toISOString(),
-      mode: "manual_read_only_demo_scan",
+      mode: `manual_read_only_${claim.sourceScope}_scan`,
       sourceScope: {
-        label: "Synthetic Fact Recall demo library",
-        description: `Searched all ${documents.length} built-in fictional documents stored with this local app.`,
-        documentsSearched: documents.map(({ id, title, updatedAt }) => ({ id, title, updatedAt })),
+        label: claim.sourceScope === "local_files"
+          ? "User-selected local files"
+          : claim.sourceScope === "combined"
+            ? "Selected local files and synthetic demo library"
+            : "Synthetic Fact Recall demo library",
+        description: claim.sourceScope === "local_files"
+          ? `Searched all ${localDocuments.length} text files explicitly selected in this running session.`
+          : claim.sourceScope === "combined"
+            ? `Searched ${localDocuments.length} selected local files and ${demoDocuments.length} built-in fictional records.`
+            : `Searched all ${demoDocuments.length} built-in fictional records stored with this local app.`,
+        documentsSearched: scopeDocuments.map(({ id, title, updatedAt, sourceType }) => ({
+          id,
+          title,
+          updatedAt,
+          sourceType: sourceType ?? "synthetic_demo"
+        })),
         limitations: [
-          "No Microsoft account, tenant, SharePoint connection, or live source was queried.",
-          "Only the built-in synthetic sample documents were searched; findings are not exhaustive.",
-          "Matching uses exact text and simple duration equivalence only; scores are heuristic, not calibrated or AI-generated.",
+          "No network request, Microsoft account, SharePoint connection, language model, or external service is used.",
+          "Only the files explicitly selected in this run and/or the listed synthetic demo records were searched; results are not exhaustive.",
+          "Only UTF-8 .txt, .md, and .csv text is supported. Image-only scans, PDFs, and Office files are not parsed.",
+          "Matching requires nearby product and lead-time context; it is a deterministic heuristic, not AI or a calibrated probability.",
+          "Selected file text is held only in server memory and is discarded when the server stops; source files are never modified.",
           "This scan is read-only and never edits a source document."
         ]
       },
@@ -161,6 +224,8 @@ export function createFactRecallWorkflow({
 
   return {
     listClaims,
+    importFiles,
+    getLibrarySummary,
     reportClaim,
     runReadOnlyScan,
     createTaskForCandidate,

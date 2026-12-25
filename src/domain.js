@@ -36,9 +36,29 @@ function validDate(value, field) {
 export function createClaim(input, { id = randomUUID(), now = new Date() } = {}) {
   input = requireRecord(input);
   const title = requiredText(input.title, "title");
+  const product = requiredText(input.product, "product");
+  const attribute = requiredText(input.attribute, "attribute");
+  const sourceScope = requiredText(input.sourceScope ?? "demo_library", "sourceScope");
   const originalValue = requiredText(input.originalValue, "originalValue");
   const correctedValue = requiredText(input.correctedValue, "correctedValue");
 
+  for (const [field, value, limit] of [
+    ["title", title, 160],
+    ["product", product, 120],
+    ["originalValue", originalValue, 500],
+    ["correctedValue", correctedValue, 500]
+  ]) {
+    if (value.length > limit) {
+      throw new DomainError(`${field} must be ${limit} characters or fewer.`);
+    }
+  }
+
+  if (attribute !== "lead_time") {
+    throw new DomainError("This local v1 currently supports lead-time and delivery-duration claims only.");
+  }
+  if (!["local_files", "demo_library", "combined"].includes(sourceScope)) {
+    throw new DomainError("sourceScope must be local_files, demo_library, or combined.");
+  }
   if (originalValue === correctedValue) {
     throw new DomainError("The corrected value must differ from the original value.");
   }
@@ -46,6 +66,9 @@ export function createClaim(input, { id = randomUUID(), now = new Date() } = {})
   return {
     id,
     title,
+    product,
+    attribute,
+    sourceScope,
     originalValue,
     correctedValue,
     reportedAt: new Date(now).toISOString(),
@@ -83,10 +106,14 @@ export function createCandidateEvidence(input, { isSourceReadable }) {
   try {
     sourceUrl = new URL(requiredText(input.sourceUrl, "sourceUrl"));
   } catch {
-    throw new DomainError("sourceUrl must be an HTTP(S) URL or a demo reference.");
+    throw new DomainError("sourceUrl must be an HTTP(S), demo, or local reference.");
   }
-  if (!["http:", "https:", "demo:"].includes(sourceUrl.protocol)) {
-    throw new DomainError("sourceUrl must be an HTTP(S) URL or a demo reference.");
+  if (!["http:", "https:", "demo:", "local:"].includes(sourceUrl.protocol)) {
+    throw new DomainError("sourceUrl must be an HTTP(S), demo, or local reference.");
+  }
+
+  if (!Array.isArray(input.confidenceReasons)) {
+    throw new DomainError("confidenceReasons must be an array.");
   }
 
   return {
@@ -100,9 +127,9 @@ export function createCandidateEvidence(input, { isSourceReadable }) {
     relationship: input.relationship,
     confidence,
     confidenceMethod: requiredText(input.confidenceMethod, "confidenceMethod"),
-    confidenceReasons: Array.isArray(input.confidenceReasons)
-      ? input.confidenceReasons.map((reason) => requiredText(reason, "confidenceReason"))
-      : [],
+    confidenceReasons: input.confidenceReasons.map((reason) =>
+      requiredText(reason, "confidenceReason")
+    ),
     matchedValue: requiredText(input.matchedValue, "matchedValue"),
     ownerId: requiredText(input.ownerId, "ownerId"),
     ownerName: requiredText(input.ownerName, "ownerName"),

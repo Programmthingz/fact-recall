@@ -19,13 +19,35 @@
       <aside class="boundary-banner" aria-labelledby="boundary-title">
         <div class="boundary-icon" aria-hidden="true">!</div>
         <div>
-          <h2 id="boundary-title">Synthetic documents only — no live SharePoint connection</h2>
+          <h2 id="boundary-title">Local-only mode — no live SharePoint connection</h2>
           <p id="demo-status">Checking local demo setup…</p>
-          <p>All sample documents and owners are fictional. Searches are local and read-only; task decisions never edit documents. Do not enter confidential information.</p>
+          <p>Files you select stay on this device and are held in memory only. Scans are read-only; task decisions never edit files. Demo documents and owners are fictional.</p>
         </div>
       </aside>
 
       <p id="error-message" class="error-message" role="alert" hidden></p>
+
+      <section class="panel import-panel" aria-labelledby="import-title">
+        <div class="section-heading">
+          <div>
+            <p class="step-label">LOCAL FILES</p>
+            <h2 id="import-title">Select documents to search</h2>
+          </div>
+          <span class="storage-label">Held in memory only</span>
+        </div>
+        <p class="muted">Choose UTF-8 text files explicitly. Fact Recall does not crawl folders, upload documents, or modify your originals. Supported: .txt, .md, .csv; up to 1 MiB per file, 25 files per import, 5 MiB per import, and 10 MiB per session.</p>
+        <form id="import-form" class="import-form">
+          <label for="local-files">Files to include</label>
+          <input id="local-files" name="files" type="file" accept=".txt,.md,.csv,text/plain,text/markdown,text/csv" multiple>
+          <div class="form-actions">
+            <button id="import-button" class="button button-secondary" type="submit">Add selected files to this session</button>
+            <span class="microcopy">No file content is saved to disk by the app.</span>
+          </div>
+        </form>
+        <div id="library-status" class="library-status" aria-live="polite">
+          <p>No local files selected yet.</p>
+        </div>
+      </section>
 
       <section class="panel report-panel" aria-labelledby="report-title">
         <div class="section-heading">
@@ -37,8 +59,25 @@
         </div>
         <p class="muted">Fact Recall does not detect errors by itself. Enter a concrete value that someone has already confirmed is wrong.</p>
         <form id="claim-form">
-          <label for="claim-title">Claim or product</label>
+          <label for="claim-title">Claim summary</label>
           <input id="claim-title" name="title" required maxlength="160" placeholder="e.g. AX7 standard lead time">
+
+          <div class="field-grid">
+            <div>
+              <label for="claim-product">Product or model identifier</label>
+              <input id="claim-product" name="product" required maxlength="120" placeholder="e.g. AX7">
+            </div>
+            <div>
+              <label for="source-scope">Search scope</label>
+              <select id="source-scope" name="sourceScope">
+                <option value="local_files">Selected local files only</option>
+                <option value="demo_library">Synthetic demo library only</option>
+                <option value="combined">Local files and synthetic demo</option>
+              </select>
+            </div>
+          </div>
+          <input type="hidden" name="attribute" value="lead_time">
+          <p class="microcopy">This version supports lead-time and delivery-duration claims only. Include a product identifier that appears in the document or its filename.</p>
 
           <div class="field-grid">
             <div>
@@ -52,8 +91,8 @@
           </div>
 
           <div class="form-actions">
-            <button id="report-button" class="button button-primary" type="submit">Report claim and scan demo library</button>
-            <span class="microcopy">Search covers only the built-in fictional sample set.</span>
+            <button id="report-button" class="button button-primary" type="submit">Report claim and scan selected scope</button>
+            <span class="microcopy">Only the scope listed in the scan will be searched.</span>
           </div>
         </form>
       </section>

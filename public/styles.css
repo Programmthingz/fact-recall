@@ -18,7 +18,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
 }
 
@@ -183,10 +184,48 @@ input {
 }
 
 input:focus-visible,
+select:focus-visible,
 button:focus-visible,
 summary:focus-visible {
   outline: 3px solid #9bb9f6;
   outline-offset: 2px;
+}
+
+select {
+  width: 100%;
+  min-height: 2.7rem;
+  padding: 0.62rem 0.7rem;
+  color: #17243b;
+  background: #fff;
+  border: 1px solid #bac5d6;
+  border-radius: 7px;
+}
+
+.import-form {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.library-status {
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.85rem;
+  color: #53627a;
+  background: #f7f9fc;
+  border: 1px solid #e3e8f0;
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+
+.library-status p {
+  margin: 0;
+}
+
+.library-file-list {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.45rem 0 0;
+  padding-left: 1.2rem;
+  overflow-wrap: anywhere;
 }
 
 .field-grid {

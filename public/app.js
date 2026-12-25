@@ -1,4 +1,7 @@
 const form = document.querySelector("#claim-form");
+const importForm = document.querySelector("#import-form");
+const localFilesInput = document.querySelector("#local-files");
+const libraryStatus = document.querySelector("#library-status");
 const workspace = document.querySelector("#claim-workspace");
 const errorMessage = document.querySelector("#error-message");
 const demoStatus = document.querySelector("#demo-status");
@@ -12,6 +15,7 @@ const scanHistory = document.querySelector("#scan-history");
 
 let activeClaimId = null;
 let claimsCache = [];
+let libraryCache = null;
 
 async function api(path, options = {}) {
   const response = await fetch(path, options);
@@ -65,7 +69,7 @@ function renderClaimHistory(claims) {
     button.setAttribute("aria-current", claim.id === activeClaimId ? "true" : "false");
     button.append(
       node("strong", claim.title),
-      node("span", `${claim.originalValue} → ${claim.correctedValue}`),
+      node("span", `${claim.product} · ${claim.originalValue} → ${claim.correctedValue}`),
       node("small", `Reported ${formatDate(claim.reportedAt)}`)
     );
     item.append(button);
@@ -103,7 +107,8 @@ function renderScope(scope) {
   );
   const documents = node("ul", undefined, "scope-document-list");
   for (const document of scope.documentsSearched) {
-    documents.append(node("li", `${document.title} · sample updated ${formatDate(document.updatedAt)}`));
+    const sourceLabel = document.sourceType === "local_file" ? "selected local file" : "synthetic demo record";
+    documents.append(node("li", `${document.title} · ${sourceLabel} · added ${formatDate(document.updatedAt)}`));
   }
   details.append(documents);
   const limitations = node("ul", undefined, "limitation-list");
@@ -122,7 +127,7 @@ function renderCandidates(view) {
   count.textContent = scan ? `${scan.candidates.length} candidate${scan.candidates.length === 1 ? "" : "s"}` : "Not scanned";
 
   if (!scan || scan.candidates.length === 0) {
-    candidateList.append(node("p", "No matching values were found in this demo library. This does not mean other documents are clear.", "empty-state"));
+    candidateList.append(node("p", "No supported matches were found in this searched scope. This does not mean other files or values are clear.", "empty-state"));
     return;
   }
 
@@ -132,11 +137,12 @@ function renderCandidates(view) {
     const top = node("div", undefined, "candidate-topline");
     const heading = node("h3", candidate.documentTitle);
     const matchLabel = candidate.matchType === "exact" ? "Exact text" : "Duration-equivalent";
-    const badge = node("span", `${matchLabel} · ${Math.round(candidate.confidence * 100)}% demo confidence`, "match-badge");
+    const badge = node("span", `${matchLabel} · ${Math.round(candidate.confidence * 100)}% heuristic score`, "match-badge");
     top.append(heading, badge);
     card.append(top);
 
-    card.append(node("p", `Owner: ${candidate.ownerName} · Sample updated ${formatDate(candidate.observedAt)}`, "candidate-meta"));
+    const observedLabel = candidate.sourceType === "local_file" ? "Selected in this session" : "Sample updated";
+    card.append(node("p", `Owner: ${candidate.ownerName} · ${observedLabel} ${formatDate(candidate.observedAt)}`, "candidate-meta"));
     card.append(node("blockquote", `“${candidate.excerpt}”`, "evidence-quote"));
     card.append(node("p", `Matched source value: ${candidate.matchedValue}`, "matched-value"));
 
@@ -146,7 +152,8 @@ function renderCandidates(view) {
     }
     card.append(reasons);
     card.append(node("p", `Confidence method: ${candidate.confidenceMethod.replaceAll("_", " ")}. Scores are heuristic, not calibrated probabilities.`, "confidence-footnote"));
-    card.append(node("p", `Synthetic source reference: ${candidate.sourceUrl}`, "source-reference"));
+    const referenceLabel = candidate.sourceType === "local_file" ? "Session-only file reference" : "Synthetic source reference";
+    card.append(node("p", `${referenceLabel}: ${candidate.sourceUrl}`, "source-reference"));
 
     const existingTask = tasksByCandidate.get(candidate.id);
     const action = node("button", existingTask ? "Owner task already created" : "Create suggested correction task", "button button-secondary");
@@ -164,20 +171,23 @@ function renderCandidates(view) {
 function renderTimeline(provenance) {
   timeline.replaceChildren();
   if (!provenance || provenance.items.length === 0) {
-    timeline.append(node("p", "Run a scan to build a provenance timeline from matching sample documents.", "empty-state"));
+    timeline.append(node("p", "Run a scan to build a timeline from matches in the selected scope.", "empty-state"));
     return;
   }
 
   const itemsById = new Map();
   for (const item of provenance.items) {
     const entry = node("article", undefined, "timeline-item");
-    const role = item.role === "earliest_located_match" ? "Earliest located match in this sample" : "Later matching document";
+    const role = item.role === "earliest_located_match"
+      ? "Earliest located match in this searched scope"
+      : "Later matching document in this scope";
+    const dateLabel = item.sourceType === "local_file" ? "Added to this session" : "Sample updated";
     entry.append(
       node("span", role, "timeline-role"),
       node("h3", item.documentTitle),
-      node("time", formatDate(item.observedAt)),
+      node("time", `${dateLabel} ${formatDate(item.observedAt)}`),
       node("p", `“${item.excerpt}”`, "timeline-excerpt"),
-      node("p", `${Math.round(item.confidence * 100)}% demo confidence`, "microcopy")
+      node("p", `${Math.round(item.confidence * 100)}% heuristic score`, "microcopy")
     );
     itemsById.set(item.candidateId, { entry, item });
     timeline.append(entry);
@@ -280,11 +290,82 @@ async function refreshClaimHistory() {
   renderClaimHistory(data.claims);
 }
 
+function renderLibrary(library) {
+  libraryCache = library;
+  libraryStatus.replaceChildren();
+  if (library.importedFileCount === 0) {
+    libraryStatus.append(node("p", "No local files selected yet."));
+    return;
+  }
+
+  const heading = node("p", `${library.importedFileCount} local file${library.importedFileCount === 1 ? "" : "s"} available in this session:`);
+  const list = node("ul", undefined, "library-file-list");
+  for (const file of library.importedFiles) {
+    const size = `${(file.sizeBytes / 1024).toFixed(1)} KiB`;
+    list.append(node("li", `${file.title} · ${size}`));
+  }
+  libraryStatus.append(heading, list);
+}
+
 async function openClaim(claimId) {
   const view = await api(`/api/claims/${encodeURIComponent(claimId)}`);
   activeClaimId = claimId;
   renderClaim(view);
   await refreshClaimHistory();
+}
+
+async function importSelectedFiles(event) {
+  event.preventDefault();
+  clearError();
+  const importButton = document.querySelector("#import-button");
+  importButton.disabled = true;
+
+  try {
+    const files = [...localFilesInput.files];
+    if (files.length === 0) {
+      throw new Error("Choose at least one .txt, .md, or .csv file.");
+    }
+
+    const limits = libraryCache?.limits;
+    if (limits) {
+      if (files.length > limits.maxFilesPerImport) {
+        throw new Error(`Choose no more than ${limits.maxFilesPerImport} files per import.`);
+      }
+      if ((libraryCache.importedFileCount + files.length) > limits.maxFilesInSession) {
+        throw new Error(`This session can hold at most ${limits.maxFilesInSession} selected files.`);
+      }
+      const batchSize = files.reduce((total, file) => total + file.size, 0);
+      if (batchSize > limits.maxBatchBytes) {
+        throw new Error(`Selected files exceed the ${(limits.maxBatchBytes / 1024 / 1024).toFixed(0)} MiB per-import limit.`);
+      }
+      const tooLarge = files.find((file) => file.size > limits.maxFileBytes);
+      if (tooLarge) {
+        throw new Error(`${tooLarge.name} is larger than the ${(limits.maxFileBytes / 1024 / 1024).toFixed(0)} MiB per-file limit.`);
+      }
+    }
+
+    const importedFiles = await Promise.all(files.map(async (file) => {
+      let content;
+      try {
+        content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      } catch {
+        throw new Error(`${file.name}: could not decode as UTF-8. Re-save it as UTF-8 and retry.`);
+      }
+      return { name: file.name, content };
+    }));
+
+    const { library } = await api("/api/library/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ files: importedFiles })
+    });
+    renderLibrary(library);
+    localFilesInput.value = "";
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    importButton.disabled = false;
+  }
 }
 
 async function createClaim(event) {
@@ -355,8 +436,10 @@ async function handleAction(button) {
 
 document.querySelector("#sample-button").addEventListener("click", () => {
   document.querySelector("#claim-title").value = "AX7 standard lead time";
+  document.querySelector("#claim-product").value = "AX7";
   document.querySelector("#original-value").value = "4 weeks";
   document.querySelector("#corrected-value").value = "6 weeks";
+  document.querySelector("#source-scope").value = "demo_library";
   document.querySelector("#claim-title").focus();
 });
 
@@ -375,12 +458,15 @@ document.querySelector("#claim-workspace").addEventListener("click", (event) => 
 });
 
 form.addEventListener("submit", createClaim);
+importForm.addEventListener("submit", importSelectedFiles);
 
 async function initialize() {
   try {
     const health = await api("/api/health");
+    const library = await api("/api/library");
+    renderLibrary(library);
     demoStatus.textContent =
-      `Ready: ${health.demoDocuments} fictional documents, process-memory data, and no connected identity or external service.`;
+      `Ready: ${health.demoDocuments} fictional examples, ${library.importedFileCount} selected local files, and no connected identity or external service.`;
     await refreshClaimHistory();
   } catch (error) {
     demoStatus.textContent = "The local demo API is not available.";

@@ -2,36 +2,42 @@
 
 ## Product goal
 
-Help quality teams respond to a person-reported wrong price, lead time, or technical specification by finding likely occurrences in business documents, preserving source evidence, and routing suggestions to document owners. A human decides what to do; the product does not silently edit sources.
+Help a quality team respond to a person-reported wrong lead-time or delivery-duration claim by finding likely occurrences in explicitly selected local text files, preserving evidence, and preparing suggested corrections. Every source stays read-only; a human reviews each suggestion.
 
 ## Delivered in this repository
 
-- **Local runnable workflow:** Node.js server, browser UI, and in-memory records for claims, scans, correction tasks, decisions, and manual re-checks.
-- **Bounded corpus:** six fictional documents with fictional owners and explicit sample copy relationships; no tenant or external source is queried.
-- **Transparent matching:** normalized exact matches and a narrow duration-equivalence rule, with candidate-specific evidence and heuristic confidence.
-- **Provenance:** chronological candidate view plus catalog-supplied copy links, labeled as clues rather than proof of origin.
-- **Human review:** sample owner can approve or reject a proposed change; both decisions leave source content untouched.
-- **Follow-up:** a user-triggered read-only scan tracks new, still-present, and reappeared candidate documents.
-- **Validation:** unit/workflow and HTTP tests cover matching, scope, task decisions, and unchanged sample sources.
+- **Local-first workflow:** Node.js server and browser UI with an explicit file picker, local/demo/combined scan scopes, and in-memory claims, scans, tasks, decisions, and manual re-checks.
+- **Bounded ingestion:** UTF-8 `.txt`, `.md`, and `.csv` only; no folder crawling, PDF/Office parsing, disk persistence, or network connector. File, batch, and session caps are enforced in the server.
+- **Lead-time domain:** claims include product identity, lead-time attribute, wrong/corrected values, and declared search scope.
+- **Context-aware matching:** exact and duration-equivalent values are accepted only with nearby product and lead-time evidence. Cross-product, unrelated-attribute, competing, historical, and negated occurrences are filtered by explicit deterministic rules.
+- **Search transparency:** every scan lists exactly which selected files/demo records were searched and reports limits. Excerpts are evidence to review, not proof of origin.
+- **Human review and monitoring:** tasks are local suggestions for a demo reviewer; approval/rejection never edits a source. Follow-up scans are manual and read-only.
+- **Synthetic regression corpus:** 50 manually labeled claim/document pairs, a frozen implementation of the original excerpt-only matcher, and an evaluator that calls the real context-aware matcher.
 
-## Remaining work before a real pilot
+## Offline benchmark result
 
-1. **Identity and source boundary:** select hosting and sign-in; integrate delegated, read-only SharePoint search. Verify search scopes and excerpts cannot cross the signed-in user's existing access boundary.
-2. **Real matching:** expand beyond exact strings and duration conversions only with reviewed test examples, measurable precision/recall, explainable evidence, and honest per-result confidence.
-3. **Provenance quality:** connect only verifiable source links, dates, and copy evidence; distinguish observed facts from inferred relationships.
-4. **Owner workflow:** map real document ownership and enforce owner authorization server-side; persist decisions and an audit history.
-5. **Re-check operations:** add a deliberate read-only schedule or user-triggered check with bounded scope and visible status. Do not imply monitoring is running unless it is.
-6. **Pilot readiness:** design data retention, access reviews, operational monitoring, backup/recovery, and deployment security; assess privacy and works-council requirements; validate incident frequency and buyer value.
+The fixture's positive label means the passage makes a current, non-negated lead-time/delivery statement about the same product and is within two days of 4 weeks (28 days). The baseline produced 17 TP / 17 FP / 8 FN / 8 TN (50% precision, 68% recall). The context-aware matcher produced 25 TP / 0 FP / 0 FN / 25 TN (100% precision, 100% recall) on this corpus. The 17 baseline false positives were 5 cross-product, 6 wrong-attribute, and 6 unrelated, historical, or negated matches; its 8 false negatives were decimal, hyphenated, abbreviated, spelling, and fractional forms.
 
-## First pilot acceptance criteria
+This is a hand-authored synthetic stress test, not independent evidence about real documents, market demand, or SharePoint. The benchmark is small and intentionally aligned to the stated edge cases; its scores must not be presented as production accuracy.
 
-- Search is permission-scoped to the current user's accessible SharePoint sources.
-- Every result includes the source reference, relevant excerpt, observed date where available, match reason, and its own confidence.
-- Users can inspect the searched locations and limitations; the product never promises exhaustive discovery.
-- A correction remains a suggestion until the responsible owner explicitly approves it.
-- Re-checks are read-only and report each old-value match with its source and scope.
-- Authentication, durable storage, auditability, retention, and security/privacy review are complete before real business data is used.
+## Remaining work before broader use
+
+1. **Validate with users:** evaluate whether quality teams can reliably identify the product, wrong value, and correction, and whether incident frequency justifies the workflow.
+2. **Measure on reviewed documents:** build a permissioned, privacy-reviewed test set with document owners; measure precision and recall across real phrasing before expanding matching behavior.
+3. **Improve local operations:** add a safe way to remove selected files, display source timestamps only when verified, and test large/malformed text across supported operating systems.
+4. **Protect deployment:** add a threat model, authenticated access, authorization, retention and deletion controls, auditability, and security/privacy review before any multi-user use.
+5. **Improve evidence quality:** distinguish observed text, trusted dates, explicit source relationships, and inference; do not infer local-file origin from chronology.
+
+## Acceptance criteria for this local v1
+
+- Only user-selected local files are ingested; the app does not discover folders or send content to an external service.
+- Supported formats and size/count limits are enforced server-side with clear errors.
+- Scans use the user-declared scope and list the exact files/records searched.
+- A candidate needs product and lead-time context and shows its excerpt, match rule, heuristic score, and limitations.
+- Source files remain unchanged; approval/rejection only records a local demo decision.
+- Follow-up scans are manual and read-only; no background watcher is implied.
+- The app binds only to loopback and keeps imported content/workflow state in process memory.
 
 ## Explicit non-goals
 
-No automatic error detection, automatic source edits, email, additional connectors in the first version, employee-spread attribution, or employee monitoring.
+No SharePoint or other connector, cloud service, language model, email, automatic error detection, automatic source edits, employee-spread attribution, or employee monitoring.
