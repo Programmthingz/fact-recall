@@ -1,7 +1,9 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { DomainError, createClaim } from "./domain.js";
+import { DomainError } from "./domain.js";
+import { demoLibrary } from "./demo-library.js";
+import { createFactRecallWorkflow } from "./workflow.js";
 
 const publicDirectory = new URL("../public/", import.meta.url);
 const MAX_BODY_BYTES = 16 * 1024;
@@ -34,9 +36,27 @@ async function readJson(request) {
   }
 }
 
-export function createAppServer() {
-  const claims = [];
+async function readJsonObject(request) {
+  const value = await readJson(request);
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new DomainError("Request body must be a JSON object.");
+  }
+  return value;
+}
 
+function decodePathSegment(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw new DomainError("Path identifier is invalid.");
+  }
+}
+
+export function createAppServer() {
+  return createWorkflowServer(createFactRecallWorkflow());
+}
+
+export function createWorkflowServer(workflow) {
   return createServer(async (request, response) => {
     const url = new URL(request.url, "http://localhost");
 
@@ -80,29 +100,74 @@ export function createAppServer() {
         sendJson(response, 200, {
           status: "ok",
           product: "Fact Recall",
-          integrations: { sharePoint: "not_configured", languageModel: "not_configured" },
+          mode: "synthetic_local_demo",
+          demoDocuments: demoLibrary.length,
+          integrations: { sharePoint: "not_connected", languageModel: "not_connected" },
           persistence: "memory_only",
-          sourceChanges: "disabled"
+          sourceChanges: "read_only",
+          authentication: "demo_identity_only"
         });
         return;
       }
 
       if (request.method === "GET" && url.pathname === "/api/claims") {
-        sendJson(response, 200, { claims });
+        sendJson(response, 200, { claims: workflow.listClaims() });
         return;
       }
 
       if (request.method === "POST" && url.pathname === "/api/claims") {
-        const claim = createClaim(await readJson(request));
-        claims.push(claim);
+        const claim = workflow.reportClaim(await readJson(request));
         sendJson(response, 201, { claim });
+        return;
+      }
+
+      const claimViewMatch = url.pathname.match(/^\/api\/claims\/([^/]+)$/);
+      if (request.method === "GET" && claimViewMatch) {
+        sendJson(response, 200, workflow.getClaimView(decodePathSegment(claimViewMatch[1])));
+        return;
+      }
+
+      const scanMatch = url.pathname.match(/^\/api\/claims\/([^/]+)\/scans$/);
+      if (request.method === "POST" && scanMatch) {
+        const scan = workflow.runReadOnlyScan(decodePathSegment(scanMatch[1]));
+        sendJson(response, 201, { scan });
+        return;
+      }
+
+      const taskMatch = url.pathname.match(/^\/api\/claims\/([^/]+)\/tasks$/);
+      if (request.method === "POST" && taskMatch) {
+        const body = await readJsonObject(request);
+        const task = workflow.createTaskForCandidate(
+          decodePathSegment(taskMatch[1]),
+          body.candidateId
+        );
+        sendJson(response, 201, { task });
+        return;
+      }
+
+      const decisionMatch = url.pathname.match(/^\/api\/tasks\/([^/]+)\/decision$/);
+      if (request.method === "POST" && decisionMatch) {
+        const body = await readJsonObject(request);
+        const task = workflow.decideTask(
+          decodePathSegment(decisionMatch[1]),
+          body.actorId,
+          body.decision
+        );
+        sendJson(response, 200, { task });
         return;
       }
 
       sendJson(response, 404, { error: "Not found." });
     } catch (error) {
       if (error instanceof DomainError) {
-        sendJson(response, error.code === "FORBIDDEN" ? 403 : 400, {
+        const statusCode = error.code === "FORBIDDEN"
+          ? 403
+          : error.code === "NOT_FOUND"
+            ? 404
+            : error.code === "CONFLICT" || error.code === "INVALID_STATE"
+              ? 409
+              : 400;
+        sendJson(response, statusCode, {
           error: error.message,
           code: error.code
         });

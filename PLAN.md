@@ -1,27 +1,37 @@
 # Implementation plan
 
-## Goal
+## Product goal
 
-Build a narrowly scoped first version of Fact Recall: a quality user reports a known wrong fact, finds likely occurrences in SharePoint, reviews provenance and confidence, and asks document owners to approve corrections.
+Help quality teams respond to a person-reported wrong price, lead time, or technical specification by finding likely occurrences in business documents, preserving source evidence, and routing suggestions to document owners. A human decides what to do; the product does not silently edit sources.
 
-## Sequence
+## Delivered in this repository
 
-1. **Foundation (repository state):** establish the product scope, local runnable shell, domain vocabulary, and focused tests. Keep all integrations visibly unconfigured.
-2. **Identity and source boundary:** choose the hosting and identity model; implement sign-in and delegated, permission-scoped, read-only SharePoint search. Verify that search results and snippets cannot reveal content outside the caller's access.
-3. **Evidence and recall:** implement exact-value retrieval, then semantic candidate matching; store source links, dates, relevant passages, relationship type, and per-candidate confidence. Display actual search scope and limitations.
-4. **Review workflow:** map document ownership, create proposed correction tasks, and require an authorized human approval before any downstream action. Initially treat approval as a recorded decision, not an automatic document write.
-5. **Reappearance monitoring:** define a limited follow-up check against approved claims and report matches with source and confidence. Keep it read-only and make monitoring scope visible.
-6. **Pilot readiness:** threat-model access control and data retention, assess privacy/works-council needs, and validate incident frequency and buyer value with design partners before production use.
+- **Local runnable workflow:** Node.js server, browser UI, and in-memory records for claims, scans, correction tasks, decisions, and manual re-checks.
+- **Bounded corpus:** six fictional documents with fictional owners and explicit sample copy relationships; no tenant or external source is queried.
+- **Transparent matching:** normalized exact matches and a narrow duration-equivalence rule, with candidate-specific evidence and heuristic confidence.
+- **Provenance:** chronological candidate view plus catalog-supplied copy links, labeled as clues rather than proof of origin.
+- **Human review:** sample owner can approve or reject a proposed change; both decisions leave source content untouched.
+- **Follow-up:** a user-triggered read-only scan tracks new, still-present, and reappeared candidate documents.
+- **Validation:** unit/workflow and HTTP tests cover matching, scope, task decisions, and unchanged sample sources.
 
-## Acceptance criteria for a first pilot
+## Remaining work before a real pilot
 
-- Users can only search and see content they can already access in SharePoint.
-- Every displayed candidate has a source reference, observed date where available, match type, and its own confidence.
-- The UI states what was searched and what was not; it never promises exhaustive discovery.
+1. **Identity and source boundary:** select hosting and sign-in; integrate delegated, read-only SharePoint search. Verify search scopes and excerpts cannot cross the signed-in user's existing access boundary.
+2. **Real matching:** expand beyond exact strings and duration conversions only with reviewed test examples, measurable precision/recall, explainable evidence, and honest per-result confidence.
+3. **Provenance quality:** connect only verifiable source links, dates, and copy evidence; distinguish observed facts from inferred relationships.
+4. **Owner workflow:** map real document ownership and enforce owner authorization server-side; persist decisions and an audit history.
+5. **Re-check operations:** add a deliberate read-only schedule or user-triggered check with bounded scope and visible status. Do not imply monitoring is running unless it is.
+6. **Pilot readiness:** design data retention, access reviews, operational monitoring, backup/recovery, and deployment security; assess privacy and works-council requirements; validate incident frequency and buyer value.
+
+## First pilot acceptance criteria
+
+- Search is permission-scoped to the current user's accessible SharePoint sources.
+- Every result includes the source reference, relevant excerpt, observed date where available, match reason, and its own confidence.
+- Users can inspect the searched locations and limitations; the product never promises exhaustive discovery.
 - A correction remains a suggestion until the responsible owner explicitly approves it.
-- The product does not attribute spread to employees or make automatic edits, send email, or detect errors without a user report.
-- Authentication, durable storage, auditability, retention, operational monitoring, and security review are implemented before handling real company data.
+- Re-checks are read-only and report each old-value match with its source and scope.
+- Authentication, durable storage, auditability, retention, and security/privacy review are complete before real business data is used.
 
-## Current foundation
+## Explicit non-goals
 
-The local Node.js prototype supports claim entry and in-memory listing. Tests exercise evidence permission-check behavior and owner-only approval as domain seams. All connector, identity, matching, timeline, approval UI, persistence, and monitoring integrations remain future work.
+No automatic error detection, automatic source edits, email, additional connectors in the first version, employee-spread attribution, or employee monitoring.

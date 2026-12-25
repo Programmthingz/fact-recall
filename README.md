@@ -2,60 +2,76 @@
 
 **Find the wrong fact. Trace its spread. Fix it with confidence.**
 
-Fact Recall helps quality teams respond to a known incorrect fact in a business document. A user reports the wrong value and its correction; the product is intended to find matching or reworded occurrences, explain where each match came from, and prepare a suggested correction for the document owner. A person reviews every change.
+Fact Recall helps a quality team respond to a concrete, already-confirmed error in a business document. A person reports the wrong value and the confirmed correction; the app searches a bounded source set, explains likely matches, and prepares suggested corrections for document owners to review.
 
-## What exists today
+## What this version does
 
-This repository contains a small, dependency-free Node.js prototype:
+This is an end-to-end **local demo** built with Node.js built-ins and no third-party packages:
 
-- A local web page for recording known wrong claims.
-- A JSON API for creating and listing claims in process memory.
-- Domain models and tests for claims, source evidence, correction approval, and planned monitoring.
-- A source-readability guard in the evidence domain model.
+- Report a wrong claim and its proposed correct value.
+- Search six fictional business-document records for exact text and simple equivalent durations (for example, `4 weeks` and `28 days`).
+- Show every candidate's source passage, sample owner, update date, match kind, reason, and heuristic confidence.
+- Show an evidence timeline. Copy links are explicit metadata in the synthetic catalog; the earliest dated match is not claimed to be the proven origin.
+- Create a suggested correction task for the sample document owner. The sample owner can approve or reject it.
+- Run a manual follow-up scan that labels occurrences as new, still present, or reappeared after a missed scan.
+- Keep all sample source content read-only. An approval records a decision; it does not edit a document.
 
-It is a foundation, not a connected product. SharePoint search, authentication, durable storage, language-model matching, timeline discovery, owner assignment, and actual monitoring are **not implemented**. There are no external service credentials or live integrations. Do not enter confidential business information.
+**No Microsoft account or tenant is connected.** The seeded library is fictional and bundled with the app. No SharePoint search, LLM, email, external data, or background monitoring is used. Do not enter confidential information.
 
-## Run locally
+## Run and try the workflow
 
-Requires Node.js 20 or later. No package installation is needed.
+Requires Node.js 20 or later. No dependency installation is needed.
 
 ```sh
 npm start
 ```
 
-Open `http://127.0.0.1:3000`. To run the focused domain and API tests:
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000), choose **Load sample case**, then **Report claim and scan demo library**. From the result cards, create one or more owner tasks, approve or reject them as the clearly labeled demo owner, and run a read-only follow-up scan. The old values remain in the unchanged sample records, so the scan reports them as still present. A newly found occurrence after an empty scan is labeled as reappeared.
+
+Run the domain, workflow, and HTTP tests with:
 
 ```sh
 npm test
 ```
 
-The service binds to `127.0.0.1` by default. Claims are held in memory and disappear when the process stops. The API has no sign-in and is only suitable for a local prototype; do not expose it to a network or use it with real company documents.
+Claims, scans, decisions, and tasks live in process memory and disappear when the server stops. `HOST` defaults to `127.0.0.1`; do not bind this demo to a shared network.
 
-## Product boundaries
+## Matching and confidence
 
-The initial product is for manufacturers and technical distributors (roughly 50–500 employees), with quality management as the likely buyer. The first supported source is intended to be SharePoint. The first workflow starts from a person reporting an incorrect price, lead time, or technical specification; it is not an automatic error detector.
+The demo has a small, deterministic matcher—not a language model. It normalizes case, punctuation, and common number words for exact matching. For durations it compares days, weeks, and months using 7 days per week and 30 days per month, with a two-day tolerance. Direct and equivalent-value matches receive separate heuristic scores; each result includes its rule and evidence.
 
-The system should search only the sources available to the signed-in user and report the scope it actually searched. Candidate matches should retain source references, observed dates, copied passages or links, match type, and confidence. Confidence is per candidate/connection, not a claim that every occurrence was found. An owner receives a proposed correction and must approve it; approval never silently edits a source.
+Those scores are **not calibrated probabilities**. The app searches only its six built-in examples, does not understand arbitrary paraphrases or all fact types, and cannot claim exhaustive recall. Each scan displays its complete demo scope and these limitations.
 
-The MVP excludes email, automatic document edits, additional connectors, employee-spread attribution, and employee monitoring. The design must minimize personal data and support works-council engagement, especially for deployments in Germany. Low incident frequency is a commercial risk to validate with customers before broad product investment.
+## Local API
 
-## Architecture
+The browser uses these endpoints; all data is local to the running process:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/health` | Report demo mode, sample count, and disconnected integrations |
+| `GET` / `POST` | `/api/claims` | List or report claims |
+| `GET` | `/api/claims/:id` | Read a claim, scans, evidence timeline, tasks, and re-check records |
+| `POST` | `/api/claims/:id/scans` | Search the synthetic library without changing it |
+| `POST` | `/api/claims/:id/tasks` | Create a suggested correction for a candidate |
+| `POST` | `/api/tasks/:id/decision` | Record an approve/reject decision as its synthetic owner |
+
+## Architecture and production boundary
 
 ```text
 Browser
   -> local Node.js HTTP server
-     -> in-memory claim store (prototype only)
-     -> domain rules (claim, evidence, approval, monitoring)
+     -> in-memory workflow
+     -> read-only synthetic library
+     -> exact/duration matching, evidence timeline, owner-task decisions
 
-Future, not connected:
-authenticated user -> permission-scoped SharePoint search -> candidate evidence
-                   -> matching and confidence -> review task -> human approval
+Not connected:
+delegated user identity -> permission-scoped SharePoint search -> production workflow
 ```
 
-Keep source access checks in a trusted server-side connector, using the user's delegated access. Never accept a browser-supplied permission assertion as proof of access. Search results, snippets, links, and dates must be limited to what that user may read. The current domain guard is a testable seam only; it is not authentication or a production authorization system.
+The demo owner selector is not authentication or authorization. Before using real documents, the product needs sign-in, server-side delegated SharePoint access, and result filtering that preserves each user's existing permissions. It also needs durable storage, verified document ownership, auditing, retention controls, deployment hardening, and a security/privacy review. Any production workflow should continue showing search scope and per-match confidence; it must not suggest exhaustive recall.
 
-## Configuration
+The initial customer hypothesis is manufacturers and technical distributors of roughly 50–500 employees, with quality management as buyer. Validate the cost and frequency of incidents before expanding. Plan for data minimization and works-council engagement, especially in Germany.
 
-`.env.example` contains only local bind settings (`HOST`, `PORT`), not secrets. The app does not load environment files automatically; export those values in your shell or set them directly when launching Node. Do not add tokens, tenant IDs, or credentials to source control. Integration credentials and identity configuration should be designed with the real authentication and hosting model before a connector is implemented.
+The first-version boundary excludes automatic error detection, automatic document edits, email, additional connectors, employee-spread attribution, and employee monitoring.
 
-See [PLAN.md](PLAN.md) for the implementation plan and [ROADMAP.md](ROADMAP.md) for phased product milestones.
+See [PLAN.md](PLAN.md) for what is implemented and what remains, and [ROADMAP.md](ROADMAP.md) for evidence-gated phases.

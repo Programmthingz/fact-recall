@@ -3,53 +3,140 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Fact Recall</title>
+    <meta name="theme-color" content="#f4f6fb">
+    <title>Fact Recall — local demo</title>
     <link rel="stylesheet" href="/styles.css">
     <script src="/app.js" defer></script>
   </head>
   <body>
-    <main>
-      <header>
-        <p class="eyebrow">FACT RECALL</p>
-        <h1>Find the wrong fact. Trace its spread. Fix it with confidence.</h1>
-        <p class="intro">Report a known incorrect value. Fact Recall is designed to find where it appears and prepare a correction for a person to review.</p>
+    <main class="app-shell">
+      <header class="hero">
+        <p class="eyebrow">FACT RECALL <span class="demo-pill">LOCAL DEMO</span></p>
+        <h1>Find the wrong fact.<br>Trace its spread. Fix it with confidence.</h1>
+        <p class="hero-copy">A human-reported claim becomes a reviewable trail of likely matches and owner decisions.</p>
       </header>
 
-      <section class="notice" aria-labelledby="prototype-heading">
-        <h2 id="prototype-heading">Local prototype</h2>
-        <p id="integration-status">Checking prototype status…</p>
-        <p>SharePoint search, language-model matching, sign-in, durable storage, and document edits are not connected. Do not enter confidential information.</p>
-      </section>
+      <aside class="boundary-banner" aria-labelledby="boundary-title">
+        <div class="boundary-icon" aria-hidden="true">!</div>
+        <div>
+          <h2 id="boundary-title">Synthetic documents only — no live SharePoint connection</h2>
+          <p id="demo-status">Checking local demo setup…</p>
+          <p>All sample documents and owners are fictional. Searches are local and read-only; task decisions never edit documents. Do not enter confidential information.</p>
+        </div>
+      </aside>
 
-      <section aria-labelledby="report-heading">
-        <h2 id="report-heading">Report a wrong fact</h2>
+      <p id="error-message" class="error-message" role="alert" hidden></p>
+
+      <section class="panel report-panel" aria-labelledby="report-title">
+        <div class="section-heading">
+          <div>
+            <p class="step-label">START HERE</p>
+            <h2 id="report-title">Report a known wrong fact</h2>
+          </div>
+          <button id="sample-button" class="button button-secondary" type="button">Load sample case</button>
+        </div>
+        <p class="muted">Fact Recall does not detect errors by itself. Enter a concrete value that someone has already confirmed is wrong.</p>
         <form id="claim-form">
-          <label for="title">Claim or product</label>
-          <input id="title" name="title" required maxlength="160" placeholder="e.g. Model X lead time">
+          <label for="claim-title">Claim or product</label>
+          <input id="claim-title" name="title" required maxlength="160" placeholder="e.g. AX7 standard lead time">
 
-          <div class="field-row">
+          <div class="field-grid">
             <div>
-              <label for="originalValue">Incorrect value</label>
-              <input id="originalValue" name="originalValue" required maxlength="500" placeholder="e.g. 4 weeks">
+              <label for="original-value">Incorrect value</label>
+              <input id="original-value" name="originalValue" required maxlength="500" placeholder="e.g. 4 weeks">
             </div>
             <div>
-              <label for="correctedValue">Correct value</label>
-              <input id="correctedValue" name="correctedValue" required maxlength="500" placeholder="e.g. 6 weeks">
+              <label for="corrected-value">Confirmed correct value</label>
+              <input id="corrected-value" name="correctedValue" required maxlength="500" placeholder="e.g. 6 weeks">
             </div>
           </div>
 
-          <button type="submit">Record claim</button>
-          <p id="form-message" role="status" aria-live="polite"></p>
+          <div class="form-actions">
+            <button id="report-button" class="button button-primary" type="submit">Report claim and scan demo library</button>
+            <span class="microcopy">Search covers only the built-in fictional sample set.</span>
+          </div>
         </form>
       </section>
 
-      <section aria-labelledby="claims-heading">
-        <h2 id="claims-heading">Reported claims</h2>
-        <ul id="claims-list" class="claims-list"></ul>
+      <section id="claim-history-panel" class="panel" aria-labelledby="history-title">
+        <div class="section-heading compact-heading">
+          <div>
+            <p class="step-label">LOCAL SESSION</p>
+            <h2 id="history-title">Reported claims</h2>
+          </div>
+          <span class="storage-label">Cleared when server stops</span>
+        </div>
+        <ul id="claim-history" class="claim-history">
+          <li class="empty-state">No claims reported in this run yet.</li>
+        </ul>
       </section>
 
-      <footer>
-        No automatic error detection, email, employee attribution, or unapproved document changes.
+      <div id="claim-workspace" hidden>
+        <section class="panel claim-summary" aria-labelledby="active-claim-title">
+          <div>
+            <p class="step-label">ACTIVE CLAIM</p>
+            <h2 id="active-claim-title"></h2>
+          </div>
+          <div class="value-pair">
+            <div><span class="value-label">Reported wrong</span><strong id="active-original"></strong></div>
+            <span class="value-arrow" aria-hidden="true">→</span>
+            <div><span class="value-label">Proposed correct value</span><strong id="active-corrected"></strong></div>
+          </div>
+          <div class="claim-actions">
+            <p id="claim-reported-at" class="microcopy"></p>
+            <button id="rescan-button" class="button button-secondary" data-action="rescan" type="button">Run read-only follow-up scan</button>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="scan-title">
+          <div class="section-heading">
+            <div>
+              <p class="step-label">01 / MATCHES</p>
+              <h2 id="scan-title">Candidate occurrences</h2>
+            </div>
+            <span id="scan-count" class="count-pill">Not scanned</span>
+          </div>
+          <div id="search-scope" class="scope-box"></div>
+          <div id="candidate-list" class="candidate-list"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="timeline-title">
+          <div class="section-heading">
+            <div>
+              <p class="step-label">02 / PROVENANCE</p>
+              <h2 id="timeline-title">Likely origin and spread</h2>
+            </div>
+            <span class="confidence-note">Connections are clues, not proof</span>
+          </div>
+          <div id="provenance-timeline" class="timeline"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="tasks-title">
+          <div class="section-heading">
+            <div>
+              <p class="step-label">03 / HUMAN REVIEW</p>
+              <h2 id="tasks-title">Owner correction tasks</h2>
+            </div>
+          </div>
+          <p class="muted">Create a suggestion for a document owner. The demo owner can approve or reject it; neither decision changes source content.</p>
+          <div id="task-list" class="task-list"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="monitor-title">
+          <div class="section-heading">
+            <div>
+              <p class="step-label">04 / FOLLOW-UP</p>
+              <h2 id="monitor-title">Old-value checks</h2>
+            </div>
+          </div>
+          <div id="monitor-status" class="monitor-status"></div>
+          <ol id="scan-history" class="scan-history"></ol>
+        </section>
+      </div>
+
+      <footer class="app-footer">
+        <span>Fact Recall · synthetic local demo</span>
+        <span>No email · no automatic edits · no employee attribution</span>
       </footer>
     </main>
   </body>

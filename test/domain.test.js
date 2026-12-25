@@ -16,7 +16,12 @@ const sampleEvidence = {
   observedAt: "2026-01-15T10:00:00Z",
   matchType: "exact",
   relationship: "copied_passage",
-  confidence: 0.92
+  confidence: 0.92,
+  confidenceMethod: "rule_based_demo",
+  confidenceReasons: ["The old value is present."],
+  matchedValue: "4 weeks",
+  ownerId: "owner-1",
+  ownerName: "Demo owner"
 };
 
 test("creates a reported claim with distinct original and corrected values", () => {
@@ -74,7 +79,10 @@ test("correction tasks require approval by their assigned document owner", () =>
     claimId: "claim-1",
     candidateId: "candidate-1",
     documentId: "doc-1",
+    documentTitle: "Product sheet",
+    sourceUrl: "demo://fact-recall/product-sheet",
     ownerId: "owner-1",
+    ownerName: "Demo owner",
     originalValue: "4 weeks",
     proposedValue: "6 weeks"
   }, { id: "task-1" });
@@ -90,6 +98,7 @@ test("correction tasks require approval by their assigned document owner", () =>
   });
   assert.equal(approved.status, "approved");
   assert.equal(approved.approvedBy, "owner-1");
+  assert.ok(approved.reviewedAt);
   assert.equal(task.status, "pending_approval");
 });
 
@@ -98,7 +107,10 @@ test("monitoring record cannot be created before approval", () => {
     claimId: "claim-1",
     candidateId: "candidate-1",
     documentId: "doc-1",
+    documentTitle: "Product sheet",
+    sourceUrl: "demo://fact-recall/product-sheet",
     ownerId: "owner-1",
+    ownerName: "Demo owner",
     originalValue: "4 weeks",
     proposedValue: "6 weeks"
   });
@@ -110,6 +122,6 @@ test("monitoring record cannot be created before approval", () => {
 
   const approved = approveCorrectionTask(task, "owner-1");
   const monitor = createMonitoringRecord(approved, { id: "monitor-1" });
-  assert.equal(monitor.status, "planned");
+  assert.equal(monitor.status, "manual_recheck_available");
   assert.equal(monitor.valueToWatch, "4 weeks");
 });

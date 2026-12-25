@@ -1,41 +1,48 @@
 # Roadmap
 
-This is a sequence of evidence-gated phases, not a delivery-date commitment.
+Phases are evidence-gated; no calendar delivery promises are implied.
 
-## 0. Product and technical foundation — started
+## 0. Local end-to-end demo — complete
 
-- Name and scope the product: Fact Recall, initiated by a user-reported wrong fact.
-- Establish domain concepts and a runnable local prototype.
-- Keep external integrations, storage, and document changes explicitly disabled.
-- Validate the problem and incident frequency with quality teams at target manufacturers and technical distributors.
+- Report a known wrong claim and corrected value.
+- Search a fixed set of fictional sample documents for exact and equivalent-duration values.
+- Display source passages, per-result heuristic confidence, and complete searched scope.
+- Show catalog-provided copy links in a cautious provenance timeline.
+- Create suggested owner tasks; allow demo approve/reject decisions without source edits.
+- Run manual read-only scans and distinguish new, still-present, and reappeared results.
 
-## 1. Secure SharePoint discovery
+## 1. Secure SharePoint discovery — not connected
 
-- Select hosting, identity, and tenant-consent model.
-- Add sign-in and read-only SharePoint search using delegated permissions.
-- Restrict candidate content and source metadata to what the signed-in user can access.
-- Show searched locations, date range, limitations, and per-match confidence.
-- Support exact matches for prices, lead times, and technical specifications.
+- Choose hosting, identity, and tenant-consent design.
+- Add sign-in and delegated, read-only SharePoint search.
+- Prove that results, snippets, links, and dates remain within caller permissions.
+- Expose the exact locations and filters searched and the limits of each query.
 
-**Exit condition:** security tests demonstrate that a user's search and results cannot cross their SharePoint access boundary.
+**Exit condition:** security tests show users cannot discover or view content outside their existing source access.
 
-## 2. Evidence and owner review
+## 2. Evidence and owner review — synthetic only today
 
-- Add semantic/reworded candidate matching with inspectable source evidence.
-- Build an ordered provenance timeline from copied passages, links, and document dates; label uncertain connections.
-- Route a proposed correction to the responsible document owner.
-- Record approve or dismiss decisions; keep document writes disabled until separately designed and authorized.
+- Validate matching rules against reviewed real-world examples before expanding coverage.
+- Build provenance from verified source links, dates, and copy evidence; label inferred connections and uncertainty.
+- Map real document owners and enforce approval permissions in the backend.
+- Persist correction suggestions and audit approve/reject decisions; keep actual document writes out of scope unless separately authorized and designed.
 
-**Exit condition:** a pilot user can inspect why each occurrence was suggested and an owner can explicitly decide what to do.
+**Exit condition:** a pilot user can inspect why each occurrence was suggested and a verified document owner can decide what to do.
 
-## 3. Read-only reappearance checks and pilot evaluation
+## 3. Read-only follow-up and pilot evaluation — manual demo only today
 
-- Recheck agreed, permission-scoped sources for a previously reported wrong value.
-- Show when and where each reappearance was observed, with confidence and search scope.
-- Evaluate quality-team usefulness, incident frequency, operational burden, privacy impact, and willingness to pay.
+- Continue with bounded, permission-scoped re-checks; show whether old values are new, persistent, or reappearing.
+- Add production scheduling only if customers and privacy/security reviewers approve the scope and operating model.
+- Evaluate quality-team utility, incident frequency, operational burden, privacy impact, and willingness to pay.
 
-**Exit condition:** pilot evidence supports a sustainable use case and privacy/security stakeholders approve the operating model.
+**Exit condition:** pilot evidence supports a sustainable use case and stakeholders approve production operations.
 
-## Explicit non-goals for this roadmap
+## 4. Production readiness — not started
 
-No automatic error detection, automatic document edits, email, non-SharePoint connectors in the first version, employee-spread attribution, or employee monitoring.
+- Implement identity, persistence, auditability, retention, observability, backup/recovery, and deployment safeguards.
+- Complete security, privacy, and works-council reviews (particularly for Germany).
+- Pilot only after access-control tests and customer validation pass.
+
+## Out of scope
+
+Automatic error detection, automatic document edits, email, non-SharePoint connectors in the first version, employee-spread attribution, and employee monitoring.

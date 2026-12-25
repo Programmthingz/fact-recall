@@ -73,9 +73,9 @@ export function createCandidateEvidence(input, { isSourceReadable }) {
     throw new DomainError("matchType must be exact or semantic.");
   }
 
-  if (!["copied_passage", "linked_reference", "date_sequence"].includes(input.relationship)) {
+  if (!["source_record", "copied_passage", "linked_reference", "date_sequence"].includes(input.relationship)) {
     throw new DomainError(
-      "relationship must be copied_passage, linked_reference, or date_sequence."
+      "relationship must describe a source record, copied passage, linked reference, or date sequence."
     );
   }
 
@@ -83,10 +83,10 @@ export function createCandidateEvidence(input, { isSourceReadable }) {
   try {
     sourceUrl = new URL(requiredText(input.sourceUrl, "sourceUrl"));
   } catch {
-    throw new DomainError("sourceUrl must be an HTTP(S) URL.");
+    throw new DomainError("sourceUrl must be an HTTP(S) URL or a demo reference.");
   }
-  if (!["http:", "https:"].includes(sourceUrl.protocol)) {
-    throw new DomainError("sourceUrl must be an HTTP(S) URL.");
+  if (!["http:", "https:", "demo:"].includes(sourceUrl.protocol)) {
+    throw new DomainError("sourceUrl must be an HTTP(S) URL or a demo reference.");
   }
 
   return {
@@ -98,7 +98,16 @@ export function createCandidateEvidence(input, { isSourceReadable }) {
     observedAt: validDate(input.observedAt, "observedAt"),
     matchType: input.matchType,
     relationship: input.relationship,
-    confidence
+    confidence,
+    confidenceMethod: requiredText(input.confidenceMethod, "confidenceMethod"),
+    confidenceReasons: Array.isArray(input.confidenceReasons)
+      ? input.confidenceReasons.map((reason) => requiredText(reason, "confidenceReason"))
+      : [],
+    matchedValue: requiredText(input.matchedValue, "matchedValue"),
+    ownerId: requiredText(input.ownerId, "ownerId"),
+    ownerName: requiredText(input.ownerName, "ownerName"),
+    derivedFromDocumentId: input.derivedFromDocumentId ?? null,
+    derivationNote: input.derivationNote ?? null
   };
 }
 
@@ -115,31 +124,47 @@ export function createCorrectionTask(input, { id = randomUUID() } = {}) {
     claimId: requiredText(input.claimId, "claimId"),
     candidateId: requiredText(input.candidateId, "candidateId"),
     documentId: requiredText(input.documentId, "documentId"),
+    documentTitle: requiredText(input.documentTitle, "documentTitle"),
+    sourceUrl: requiredText(input.sourceUrl, "sourceUrl"),
     ownerId: requiredText(input.ownerId, "ownerId"),
+    ownerName: requiredText(input.ownerName, "ownerName"),
     originalValue,
     proposedValue,
     status: "pending_approval",
     approvedBy: null,
-    approvedAt: null
+    rejectedBy: null,
+    reviewedAt: null
   };
 }
 
-export function approveCorrectionTask(task, actorId, { now = new Date() } = {}) {
+export function decideCorrectionTask(task, actorId, decision, { now = new Date() } = {}) {
   if (task.status !== "pending_approval") {
-    throw new DomainError("Only a pending correction task can be approved.", "INVALID_STATE");
+    throw new DomainError("Only a pending correction task can be decided.", "INVALID_STATE");
   }
 
   const approver = requiredText(actorId, "actorId");
   if (approver !== task.ownerId) {
-    throw new DomainError("Only the assigned document owner can approve this task.", "FORBIDDEN");
+    throw new DomainError("Only the assigned document owner can decide this task.", "FORBIDDEN");
+  }
+  if (!["approved", "rejected"].includes(decision)) {
+    throw new DomainError("decision must be approved or rejected.");
   }
 
   return {
     ...task,
-    status: "approved",
-    approvedBy: approver,
-    approvedAt: new Date(now).toISOString()
+    status: decision,
+    approvedBy: decision === "approved" ? approver : null,
+    rejectedBy: decision === "rejected" ? approver : null,
+    reviewedAt: new Date(now).toISOString()
   };
+}
+
+export function approveCorrectionTask(task, actorId, options) {
+  return decideCorrectionTask(task, actorId, "approved", options);
+}
+
+export function rejectCorrectionTask(task, actorId, options) {
+  return decideCorrectionTask(task, actorId, "rejected", options);
 }
 
 export function createMonitoringRecord(task, { id = randomUUID(), now = new Date() } = {}) {
@@ -155,7 +180,7 @@ export function createMonitoringRecord(task, { id = randomUUID(), now = new Date
     claimId: task.claimId,
     documentId: task.documentId,
     valueToWatch: task.originalValue,
-    status: "planned",
+    status: "manual_recheck_available",
     createdAt: new Date(now).toISOString()
   };
 }
