@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAppServer, validateLoopbackHost } from "../src/server.js";
+import { createAppServer, createWorkflowServer, validateLoopbackHost } from "../src/server.js";
+import { createFactRecallWorkflow } from "../src/workflow.js";
 
-async function startServer(t) {
-  const server = createAppServer();
+async function startServer(t, server = createAppServer()) {
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -34,8 +34,41 @@ test("serves the local UI and makes unconfigured integrations explicit", async (
   assert.equal(health.localFiles, "selected_by_user_memory_only");
   assert.equal(health.integrations.sharePoint, "not_connected");
   assert.equal(health.integrations.languageModel, "not_connected");
+  assert.equal(health.sourceProviders.sharepoint, "configuration_required");
   assert.equal(health.persistence, "memory_only");
   assert.equal(health.sourceChanges, "read_only");
+});
+
+test("exposes source choices and rejects unavailable SharePoint without local fallback", async (t) => {
+  const workflow = createFactRecallWorkflow({ sharePointEnvironment: {} });
+  const baseUrl = await startServer(t, createWorkflowServer(workflow));
+  const response = await fetch(`${baseUrl}/api/providers`);
+  assert.equal(response.status, 200);
+  const { providers } = await response.json();
+  assert.deepEqual(providers.map((provider) => provider.id), [
+    "local_files",
+    "demo_library",
+    "combined",
+    "sharepoint"
+  ]);
+  assert.equal(providers.find((provider) => provider.id === "local_files").available, true);
+  assert.equal(providers.find((provider) => provider.id === "sharepoint").available, false);
+
+  const claimResponse = await fetch(`${baseUrl}/api/claims`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "AX7 lead time",
+      product: "AX7",
+      attribute: "lead_time",
+      sourceScope: "sharepoint",
+      originalValue: "4 weeks",
+      correctedValue: "6 weeks"
+    })
+  });
+  assert.equal(claimResponse.status, 503);
+  assert.match((await claimResponse.json()).error, /Microsoft Graph sign-in\/search is not implemented/);
+  assert.equal(workflow.listClaims().length, 0);
 });
 
 test("runs the local report, evidence, approval, rejection, and read-only recheck workflow", async (t) => {
@@ -191,4 +224,41 @@ test("rejects unsupported and binary-looking imports with actionable errors", as
   });
   assert.equal(binary.status, 400);
   assert.match((await binary.json()).error, /binary or unsupported control characters/);
+});
+
+test("removes a selected local file and purges its evidence from active session records", async (t) => {
+  const baseUrl = await startServer(t);
+  const imported = await fetch(`${baseUrl}/api/library/import`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      files: [{ name: "AX7-lead-time.txt", content: "AX7 lead time: four weeks." }]
+    })
+  }).then((response) => response.json());
+  const fileId = imported.library.importedFiles[0].id;
+
+  const claim = await fetch(`${baseUrl}/api/claims`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      title: "AX7 lead time",
+      product: "AX7",
+      attribute: "lead_time",
+      sourceScope: "local_files",
+      originalValue: "4 weeks",
+      correctedValue: "6 weeks"
+    })
+  }).then((response) => response.json());
+  const scan = await fetch(`${baseUrl}/api/claims/${claim.claim.id}/scans`, {
+    method: "POST"
+  }).then((response) => response.json());
+  assert.equal(scan.scan.candidates.length, 1);
+
+  const removed = await fetch(`${baseUrl}/api/library/${fileId}`, { method: "DELETE" });
+  assert.equal(removed.status, 200);
+  assert.equal((await removed.json()).library.importedFileCount, 0);
+
+  const view = await fetch(`${baseUrl}/api/claims/${claim.claim.id}`).then((response) => response.json());
+  assert.equal(view.latestScan.candidates.length, 0);
+  assert.equal(JSON.stringify(view).includes("four weeks"), false);
 });

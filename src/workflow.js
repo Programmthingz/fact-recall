@@ -10,21 +10,37 @@ import {
 import { demoLibrary } from "./demo-library.js";
 import { importLocalFiles, localImportLimits } from "./local-library.js";
 import {
-  buildProvenanceTimeline,
-  searchDemoDocuments,
-  searchDocuments,
-  searchLocalDocuments
+  buildProvenanceTimeline
 } from "./search.js";
+import { createCombinedProvider } from "./providers/combined.js";
+import { createDemoLibraryProvider } from "./providers/demo-library.js";
+import { createLocalFilesProvider } from "./providers/local-files.js";
+import { SourceProviderRegistry } from "./providers/registry.js";
+import { createSharePointProvider } from "./providers/sharepoint.js";
 
 export function createFactRecallWorkflow({
   documents = demoLibrary,
-  now = () => new Date()
+  now = () => new Date(),
+  sharePointEnvironment = process.env
 } = {}) {
   const localDocuments = documents.filter((document) => document.sourceType === "local_file");
   const claims = new Map();
   const scansByClaim = new Map();
   const tasks = new Map();
   const monitorsByTask = new Map();
+  const providers = new SourceProviderRegistry([
+    createLocalFilesProvider({ getDocuments: () => localDocuments }),
+    createDemoLibraryProvider({
+      getDocuments: () => documents.filter((document) => document.sourceType !== "local_file")
+    }),
+    createCombinedProvider({
+      getDocuments: () => [
+        ...documents.filter((document) => document.sourceType !== "local_file"),
+        ...localDocuments
+      ]
+    }),
+    createSharePointProvider({ environment: sharePointEnvironment })
+  ]);
 
   function getClaimOrThrow(claimId) {
     const claim = claims.get(claimId);
@@ -43,6 +59,15 @@ export function createFactRecallWorkflow({
   }
 
   function reportClaim(input) {
+    if (input?.sourceScope === "sharepoint") {
+      const sharePoint = providers.get("sharepoint").getStatus();
+      if (!sharePoint.available) {
+        throw new DomainError(
+          `SharePoint is unavailable: ${sharePoint.detail} Microsoft Graph sign-in/search is not implemented; no local fallback will run. Choose local files or the synthetic demo instead.`,
+          "SHAREPOINT_NOT_AVAILABLE"
+        );
+      }
+    }
     const claim = createClaim(input, { now: now() });
     claims.set(claim.id, claim);
     scansByClaim.set(claim.id, []);
@@ -77,18 +102,55 @@ export function createFactRecallWorkflow({
     };
   }
 
-  function getDemoDocuments() {
-    return documents.filter((document) => document.sourceType !== "local_file");
+  function getSourceProviders() {
+    return providers.listStatus();
+  }
+
+  function removeLocalFile(documentId) {
+    const fileIndex = localDocuments.findIndex((document) => document.id === documentId);
+    if (fileIndex < 0) {
+      throw new DomainError("Selected local file not found.", "NOT_FOUND");
+    }
+
+    localDocuments.splice(fileIndex, 1);
+    const removedCandidateIds = new Set();
+    for (const scans of scansByClaim.values()) {
+      for (const scan of scans) {
+        const wasSearched = scan.sourceScope.documentsSearched
+          .some((document) => document.id === documentId);
+        for (const candidate of scan.candidates) {
+          if (candidate.documentId === documentId) removedCandidateIds.add(candidate.id);
+        }
+        scan.candidates = scan.candidates.filter((candidate) => candidate.documentId !== documentId);
+        if (wasSearched) {
+          scan.sourceScope.limitations.push(
+            "A local source file was subsequently removed; its candidate evidence and related task records were cleared from this session."
+          );
+        }
+        scan.timeline = buildProvenanceTimeline(scan.candidates);
+      }
+    }
+
+    for (const [taskId, task] of tasks) {
+      if (task.documentId === documentId || removedCandidateIds.has(task.candidateId)) {
+        tasks.delete(taskId);
+        monitorsByTask.delete(taskId);
+      }
+    }
+    return getLibrarySummary();
   }
 
   function runReadOnlyScan(claimId) {
     const claim = getClaimOrThrow(claimId);
-    const demoDocuments = getDemoDocuments();
-    const scopeDocuments = claim.sourceScope === "local_files"
-      ? localDocuments
-      : claim.sourceScope === "demo_library"
-        ? demoDocuments
-        : [...demoDocuments, ...localDocuments];
+    if (claim.sourceScope === "sharepoint") {
+      const sharePoint = providers.get("sharepoint");
+      if (!sharePoint.getStatus().available) {
+        return sharePoint.search(claim, [], {});
+      }
+    }
+    const selectedProvider = providers.get(claim.sourceScope);
+    const scopeDocuments = selectedProvider.getDocuments();
+    const demoDocuments = providers.get("demo_library").getDocuments();
     const priorScans = scansByClaim.get(claimId);
     const previousScan = priorScans.at(-1);
     const alreadySeen = new Set(priorScans.flatMap((scan) =>
@@ -98,15 +160,11 @@ export function createFactRecallWorkflow({
       previousScan?.candidates.map((candidate) => candidate.documentId) ?? []
     );
     const readable = (documentId) => scopeDocuments.some((document) => document.id === documentId);
-    const search = claim.sourceScope === "local_files"
-      ? searchLocalDocuments
-      : claim.sourceScope === "demo_library"
-        ? searchDemoDocuments
-        : searchDocuments;
-    const candidates = search(claim, scopeDocuments, {
-      now: now(),
-      isSourceReadable: readable
-    }).map((candidate) => ({
+    const candidates = selectedProvider.search(
+      claim,
+      scopeDocuments,
+      { now: now(), isSourceReadable: readable }
+    ).map((candidate) => ({
       ...candidate,
       sourceType: scopeDocuments.find((document) => document.id === candidate.documentId)?.sourceType
         ?? "synthetic_demo",
@@ -128,12 +186,16 @@ export function createFactRecallWorkflow({
           ? "User-selected local files"
           : claim.sourceScope === "combined"
             ? "Selected local files and synthetic demo library"
-            : "Synthetic Fact Recall demo library",
+            : claim.sourceScope === "sharepoint"
+              ? "SharePoint"
+              : "Synthetic Fact Recall demo library",
         description: claim.sourceScope === "local_files"
           ? `Searched all ${localDocuments.length} text files explicitly selected in this running session.`
           : claim.sourceScope === "combined"
             ? `Searched ${localDocuments.length} selected local files and ${demoDocuments.length} built-in fictional records.`
-            : `Searched all ${demoDocuments.length} built-in fictional records stored with this local app.`,
+            : claim.sourceScope === "sharepoint"
+              ? "A SharePoint scan is not available until the connector is implemented and authorized."
+              : `Searched all ${demoDocuments.length} built-in fictional records stored with this local app.`,
         documentsSearched: scopeDocuments.map(({ id, title, updatedAt, sourceType }) => ({
           id,
           title,
@@ -225,7 +287,9 @@ export function createFactRecallWorkflow({
   return {
     listClaims,
     importFiles,
+    removeLocalFile,
     getLibrarySummary,
+    getSourceProviders,
     reportClaim,
     runReadOnlyScan,
     createTaskForCandidate,

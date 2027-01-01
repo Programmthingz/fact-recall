@@ -56,8 +56,8 @@ export function createClaim(input, { id = randomUUID(), now = new Date() } = {})
   if (attribute !== "lead_time") {
     throw new DomainError("This local v1 currently supports lead-time and delivery-duration claims only.");
   }
-  if (!["local_files", "demo_library", "combined"].includes(sourceScope)) {
-    throw new DomainError("sourceScope must be local_files, demo_library, or combined.");
+  if (!["local_files", "demo_library", "combined", "sharepoint"].includes(sourceScope)) {
+    throw new DomainError("sourceScope must be local_files, demo_library, combined, or sharepoint.");
   }
   if (originalValue === correctedValue) {
     throw new DomainError("The corrected value must differ from the original value.");

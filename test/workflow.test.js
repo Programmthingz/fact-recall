@@ -92,3 +92,32 @@ test("keeps local imports in memory and scopes local scans to user-selected file
     new Set(["local_file", "synthetic_demo"])
   );
 });
+
+test("removing a local file purges its evidence and related demo task from session memory", () => {
+  const workflow = createFactRecallWorkflow();
+  const library = workflow.importFiles([{
+    name: "AX7-lead-time.txt",
+    content: "AX7 standard lead time is four weeks after order approval."
+  }]);
+  const claim = workflow.reportClaim({
+    title: "AX7 lead time",
+    product: "AX7",
+    attribute: "lead_time",
+    sourceScope: "local_files",
+    originalValue: "4 weeks",
+    correctedValue: "6 weeks"
+  });
+  const scan = workflow.runReadOnlyScan(claim.id);
+  const candidate = scan.candidates[0];
+  workflow.createTaskForCandidate(claim.id, candidate.id);
+
+  const summary = workflow.removeLocalFile(library.importedFiles[0].id);
+  const view = workflow.getClaimView(claim.id);
+  assert.equal(summary.importedFileCount, 0);
+  assert.equal(view.latestScan.candidates.length, 0);
+  assert.equal(view.latestScan.timeline.items.length, 0);
+  assert.equal(view.latestScan.sourceScope.documentsSearched.length, 1);
+  assert.equal(view.latestScan.sourceScope.limitations.some((item) => item.includes("subsequently removed")), true);
+  assert.equal(view.tasks.length, 0);
+  assert.equal(JSON.stringify(view).includes("four weeks"), false);
+});

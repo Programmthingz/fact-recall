@@ -113,6 +113,9 @@ export function createWorkflowServer(workflow) {
           demoDocuments: demoLibrary.length,
           supportedLocalFormats: [".txt", ".md", ".csv"],
           localFiles: "selected_by_user_memory_only",
+          sourceProviders: Object.fromEntries(
+            workflow.getSourceProviders().map((provider) => [provider.id, provider.state])
+          ),
           integrations: { sharePoint: "not_connected", languageModel: "not_connected" },
           persistence: "memory_only",
           sourceChanges: "read_only",
@@ -121,8 +124,20 @@ export function createWorkflowServer(workflow) {
         return;
       }
 
+      if (request.method === "GET" && url.pathname === "/api/providers") {
+        sendJson(response, 200, { providers: workflow.getSourceProviders() });
+        return;
+      }
+
       if (request.method === "GET" && url.pathname === "/api/library") {
         sendJson(response, 200, workflow.getLibrarySummary());
+        return;
+      }
+
+      const localFileMatch = url.pathname.match(/^\/api\/library\/([^/]+)$/);
+      if (request.method === "DELETE" && localFileMatch) {
+        const library = workflow.removeLocalFile(decodePathSegment(localFileMatch[1]));
+        sendJson(response, 200, { library });
         return;
       }
 
@@ -194,7 +209,8 @@ export function createWorkflowServer(workflow) {
           ["BATCH_TOO_LARGE", 413],
           ["SESSION_TOO_LARGE", 413],
           ["LIBRARY_LIMIT", 413],
-          ["PAYLOAD_TOO_LARGE", 413]
+          ["PAYLOAD_TOO_LARGE", 413],
+          ["SHAREPOINT_NOT_AVAILABLE", 503]
         ]).get(error.code) ?? 400;
         sendJson(response, statusCode, {
           error: error.message,

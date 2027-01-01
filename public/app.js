@@ -1,7 +1,10 @@
 const form = document.querySelector("#claim-form");
 const importForm = document.querySelector("#import-form");
 const localFilesInput = document.querySelector("#local-files");
+const importPanel = document.querySelector("#import-panel");
 const libraryStatus = document.querySelector("#library-status");
+const sourceScope = document.querySelector("#source-scope");
+const providerGuidance = document.querySelector("#provider-guidance");
 const workspace = document.querySelector("#claim-workspace");
 const errorMessage = document.querySelector("#error-message");
 const demoStatus = document.querySelector("#demo-status");
@@ -16,6 +19,7 @@ const scanHistory = document.querySelector("#scan-history");
 let activeClaimId = null;
 let claimsCache = [];
 let libraryCache = null;
+let providersById = new Map();
 
 async function api(path, options = {}) {
   const response = await fetch(path, options);
@@ -302,9 +306,37 @@ function renderLibrary(library) {
   const list = node("ul", undefined, "library-file-list");
   for (const file of library.importedFiles) {
     const size = `${(file.sizeBytes / 1024).toFixed(1)} KiB`;
-    list.append(node("li", `${file.title} · ${size}`));
+    const item = node("li", undefined, "library-file-item");
+    item.append(node("span", `${file.title} · ${size}`));
+    const removeButton = node("button", "Remove", "button button-secondary button-small");
+    removeButton.type = "button";
+    removeButton.dataset.action = "remove-local-file";
+    removeButton.dataset.fileId = file.id;
+    item.append(removeButton);
+    list.append(item);
   }
   libraryStatus.append(heading, list);
+}
+
+function updateSourceSelection() {
+  const selected = sourceScope.value;
+  const sharePoint = providersById.get("sharepoint");
+  importPanel.hidden = selected === "sharepoint";
+  providerGuidance.replaceChildren();
+
+  if (selected === "sharepoint") {
+    providerGuidance.hidden = false;
+    providerGuidance.classList.add("provider-unavailable");
+    providerGuidance.append(
+      node("strong", "SharePoint is not connected or implemented."),
+      node("p", sharePoint?.detail ?? "No SharePoint connection is active."),
+      node("p", "No tenant request will be made, and this selection will not fall back to local files. Choose Local files or Synthetic demo to continue.")
+    );
+    return;
+  }
+
+  providerGuidance.hidden = true;
+  providerGuidance.classList.remove("provider-unavailable");
 }
 
 async function openClaim(claimId) {
@@ -371,6 +403,11 @@ async function importSelectedFiles(event) {
 async function createClaim(event) {
   event.preventDefault();
   clearError();
+  if (sourceScope.value === "sharepoint") {
+    showError("SharePoint is not available yet. No scan or local fallback was run. Choose Local files or Synthetic demo.");
+    updateSourceSelection();
+    return;
+  }
   const reportButton = document.querySelector("#report-button");
   reportButton.disabled = true;
 
@@ -398,6 +435,14 @@ async function handleAction(button) {
   try {
     if (button.dataset.action === "open-claim") {
       await openClaim(button.dataset.claimId);
+      return;
+    }
+    if (button.dataset.action === "remove-local-file") {
+      const { library } = await api(`/api/library/${encodeURIComponent(button.dataset.fileId)}`, {
+        method: "DELETE"
+      });
+      renderLibrary(library);
+      if (activeClaimId) await openClaim(activeClaimId);
       return;
     }
     if (!activeClaimId) {
@@ -459,12 +504,27 @@ document.querySelector("#claim-workspace").addEventListener("click", (event) => 
 
 form.addEventListener("submit", createClaim);
 importForm.addEventListener("submit", importSelectedFiles);
+sourceScope.addEventListener("change", updateSourceSelection);
+
+libraryStatus.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-action='remove-local-file']");
+  if (button) handleAction(button);
+});
 
 async function initialize() {
   try {
     const health = await api("/api/health");
+    const providerResponse = await api("/api/providers");
+    providersById = new Map(providerResponse.providers.map((provider) => [provider.id, provider]));
+    const sharePointOption = sourceScope.querySelector("option[value='sharepoint']");
+    if (sharePointOption && providersById.has("sharepoint")) {
+      sharePointOption.textContent = providersById.get("sharepoint").available
+        ? "SharePoint"
+        : "SharePoint — setup required";
+    }
     const library = await api("/api/library");
     renderLibrary(library);
+    updateSourceSelection();
     demoStatus.textContent =
       `Ready: ${health.demoDocuments} fictional examples, ${library.importedFileCount} selected local files, and no connected identity or external service.`;
     await refreshClaimHistory();
